@@ -156,7 +156,7 @@ window.DeleteStore = (function () {
         (needsTerritory
           ? '<label class="field-label" for="delete-territory-input">Your territory</label>' +
             '<p class="field-hint delete-hint">Needed once, so the deletion goes on your tab of the Team South sheet.</p>' +
-            '<input type="text" id="delete-territory-input" class="date-input" maxlength="40" placeholder="Territory 15" />'
+            '<input type="text" id="delete-territory-input" class="date-input" maxlength="40" placeholder="S006" />'
           : "") +
         '<p class="delete-question">Why are you deleting it?</p>' +
         '<div class="delete-reasons">' +
@@ -182,7 +182,7 @@ window.DeleteStore = (function () {
     const input = document.getElementById("delete-territory-input");
     if (input) {
       const value = input.value.trim();
-      if (!value) { alert("Enter your territory first, e.g. Territory 15."); input.focus(); return; }
+      if (!value) { alert("Enter your territory code first, e.g. S006."); input.focus(); return; }
       Storage.setRepTerritory(value);
     }
     ui.reason = reason;
