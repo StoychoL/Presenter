@@ -2270,6 +2270,7 @@ body.page-map main.map-page {
 
 .map-popup-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-top: 8px;
 }
@@ -2639,4 +2640,53 @@ body.page-map main.map-page {
 @media (max-width: 480px) {
   .rh-new { top: 6%; left: -6%; width: 54px; height: 54px; }
   .rh-new span { font-size: 14px; }
+}
+
+/* ---------- Delete a store with a reason (js/delete-store.js) + Deleted stores list ---------- */
+.delete-question {
+  margin: 4px 0 10px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.delete-hint { margin-top: -2px; }
+.delete-reasons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.delete-summary {
+  margin: 0 0 14px;
+  color: var(--ink-soft);
+  font-size: 14px;
+  text-align: left;
+}
+.delete-summary strong { color: var(--ink); }
+.btn.delete-confirm-btn {
+  background: var(--bad);
+  color: #fff;
+  border: 1px solid var(--bad);
+}
+.deleted-list { text-align: left; }
+.deleted-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.deleted-row:last-child { border-bottom: none; }
+.deleted-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.deleted-pending { color: var(--warn); font-weight: 600; }
+.deleted-row .store-meta,
+.deleted-row .store-name {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
 }

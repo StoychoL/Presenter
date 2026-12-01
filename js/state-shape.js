@@ -58,7 +58,7 @@ window.StateShape = (function () {
     const name = str(store.name).trim();
     if (!name) return null;
     if (grades().indexOf(store.grade) === -1) return null;
-    return {
+    const out = {
       name: name,
       grade: store.grade,
       postcode: str(store.postcode).trim(),
@@ -69,6 +69,34 @@ window.StateShape = (function () {
       cbEvents: arr(store.cbEvents).map(sanitizeCbEvent).filter(Boolean),
       secondary: !!store.secondary
     };
+    // The grade exactly as the uploaded sheet wrote it ("Bronze BW") — only used when a deletion is
+    // logged to the Team South sheet; `grade` stays the plain grade every cadence rule reads.
+    const label = strOrNull(store.gradeLabel);
+    if (label) out.gradeLabel = label;
+    return out;
+  }
+
+  // Stores the rep deleted (with a reason) from Map/Call File, keyed like `stores`. Kept so a
+  // later call-file upload doesn't bring them back. A record without a name can't be shown in the
+  // "Deleted stores" list, so it's dropped.
+  function sanitizeRemoved(removed) {
+    const out = {};
+    if (!isObj(removed)) return out;
+    Object.keys(removed).forEach(function (key) {
+      const r = removed[key];
+      if (!isObj(r)) return;
+      const name = str(r.name).trim();
+      if (!name) return;
+      out[key] = {
+        name: name,
+        postcode: str(r.postcode).trim(),
+        grade: str(r.grade).trim(),
+        gradeLabel: str(r.gradeLabel).trim(),
+        reason: str(r.reason).trim(),
+        date: dateOrNull(r.date)
+      };
+    });
+    return out;
   }
 
   function sanitizeStores(stores) {
@@ -82,8 +110,9 @@ window.StateShape = (function () {
   }
 
   function sanitizeCallfile(cf) {
-    const base = { fileName: null, uploadedAt: null, secondaryFileName: null, secondaryUploadedAt: null, updatedAt: null, stores: {} };
+    const base = { fileName: null, uploadedAt: null, secondaryFileName: null, secondaryUploadedAt: null, updatedAt: null, stores: {}, removed: {} };
     if (!isObj(cf)) return base;
+    base.removed = sanitizeRemoved(cf.removed);
     base.fileName = strOrNull(cf.fileName);
     base.uploadedAt = strOrNull(cf.uploadedAt);
     base.secondaryFileName = strOrNull(cf.secondaryFileName);

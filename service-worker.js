@@ -5,7 +5,7 @@
 // explicit allowlist in RUNTIME_CACHE_ORIGINS below — Firebase/Google API calls are never touched.
 // Bump CACHE_NAME whenever app files change to force clients to pick up the new version.
 
-const CACHE_NAME = "diageo-presenter-v83";
+const CACHE_NAME = "diageo-presenter-v84";
 
 const PRECACHE_URLS = [
   "./",
@@ -40,6 +40,7 @@ const PRECACHE_URLS = [
   "./js/pp-stats.js",
   "./js/pp-snapshot.js",
   "./js/map.js",
+  "./js/delete-store.js",
   "./js/map-geocode.js",
   "./js/map-zoom-guard.js",
   "./js/cashcarry.js",

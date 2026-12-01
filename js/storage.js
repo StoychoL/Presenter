@@ -45,7 +45,8 @@ function defaultState() {
       secondaryFileName: null,
       secondaryUploadedAt: null,
       updatedAt: null,
-      stores: {}
+      stores: {},
+      removed: {}
     },
     callfileSession: {
       activeGrade: (window.CALLFILE_GRADES && window.CALLFILE_GRADES[0]) || "Platinum"
@@ -417,11 +418,17 @@ function storeKey(name, postcode) {
 // file without losing a temporarily-covered colleague's stores, and vice versa. A secondary row
 // that collides (same name|postcode key) with an existing PRIMARY store is skipped outright —
 // primary always wins — and counted in skippedPrimaryCollision so the caller can report it.
+//
+// `removed` (callfile.removed) lists stores the rep deleted with a reason (removeStore): a row for
+// one of those is skipped and counted in removedSkipped, so a fresh export can't bring back a shop
+// the rep already reported as closed / residential / etc.
 function mergeRows(existing, rows, opts) {
   const secondary = !!opts.secondary;
+  const removed = opts.removed || {};
   const next = {};
   let duplicateCount = 0;
   let skippedPrimaryCollision = 0;
+  let removedSkipped = 0;
 
   Object.keys(existing).forEach(function (key) {
     const store = existing[key];
@@ -431,6 +438,7 @@ function mergeRows(existing, rows, opts) {
   rows.forEach(function (row) {
     const key = storeKey(row.name, row.postcode);
     if (!key.replace("|", "")) return;
+    if (removed[key]) { removedSkipped++; return; }
     if (secondary && next[key] && !next[key].secondary) {
       skippedPrimaryCollision++;
       return;
@@ -448,24 +456,25 @@ function mergeRows(existing, rows, opts) {
       cbEvents: prior && prior.cbEvents ? prior.cbEvents.slice() : [],
       secondary: secondary
     };
+    if (row.gradeLabel) next[key].gradeLabel = row.gradeLabel;
   });
 
   // A store that was present before this upload, tagged for this same tier, but isn't in the new
   // file is simply dropped — no separate tombstone needed under whole-callfile last-write-wins
   // (see hydrateFromCloud).
 
-  return { next: next, duplicateCount: duplicateCount, skippedPrimaryCollision: skippedPrimaryCollision };
+  return { next: next, duplicateCount: duplicateCount, skippedPrimaryCollision: skippedPrimaryCollision, removedSkipped: removedSkipped };
 }
 
 function importCallfile(fileName, rows) {
   const state = loadState();
-  const result = mergeRows(state.callfile.stores, rows, { secondary: false });
+  const result = mergeRows(state.callfile.stores, rows, { secondary: false, removed: state.callfile.removed });
   state.callfile.fileName = fileName;
   state.callfile.uploadedAt = new Date().toISOString();
   state.callfile.updatedAt = new Date().toISOString();
   state.callfile.stores = result.next;
   saveState(state, true);
-  return { state: state, duplicateCount: result.duplicateCount };
+  return { state: state, duplicateCount: result.duplicateCount, removedSkipped: result.removedSkipped };
 }
 
 // A rep temporarily covering a colleague's territory uploads that colleague's call file here
@@ -475,13 +484,13 @@ function importCallfile(fileName, rows) {
 // it normally.
 function importSecondaryCallfile(fileName, rows) {
   const state = loadState();
-  const result = mergeRows(state.callfile.stores, rows, { secondary: true });
+  const result = mergeRows(state.callfile.stores, rows, { secondary: true, removed: state.callfile.removed });
   state.callfile.secondaryFileName = fileName;
   state.callfile.secondaryUploadedAt = new Date().toISOString();
   state.callfile.updatedAt = new Date().toISOString();
   state.callfile.stores = result.next;
   saveState(state, true);
-  return { state: state, duplicateCount: result.duplicateCount, skippedPrimaryCollision: result.skippedPrimaryCollision };
+  return { state: state, duplicateCount: result.duplicateCount, skippedPrimaryCollision: result.skippedPrimaryCollision, removedSkipped: result.removedSkipped };
 }
 
 // Adding/editing a store via the Add/Edit modal (as opposed to importCallfile's bulk
@@ -509,6 +518,8 @@ function addStore(name, grade, postcode) {
     cbEvents: [],
     secondary: false
   };
+  // Adding a store by hand that was earlier deleted with a reason is a deliberate "it's back".
+  if (state.callfile.removed) delete state.callfile.removed[key];
   state.callfile.updatedAt = new Date().toISOString();
   saveState(state, true);
   return { state: state };
@@ -540,6 +551,8 @@ function updateStore(oldKey, name, grade, postcode) {
     cbEvents: store.cbEvents || [],
     secondary: store.secondary
   };
+  // The sheet's raw grade text ("Bronze BW") only still describes the store if the grade wasn't changed.
+  if (store.gradeLabel && grade === store.grade) updated.gradeLabel = store.gradeLabel;
 
   // Renaming changes the key (name|postcode) — remove the old one, it's the same store under a
   // new key, not two stores.
@@ -558,6 +571,56 @@ function deleteStore(key) {
   state.callfile.updatedAt = new Date().toISOString();
   saveState(state, true);
   return state;
+}
+
+// Delete with a reason (Map popup / Call File Edit -> Delete, via js/delete-store.js): drops the
+// store like deleteStore, and remembers it in callfile.removed so a later upload skips it (see
+// mergeRows). Returns the removed record, which js/delete-store.js logs to the Team South sheet.
+function removeStore(key, reason, dateStr) {
+  if (!window.StateShape.isDate(dateStr)) return { error: "Invalid date." };
+  const state = loadState();
+  const store = getLiveStore(state.callfile.stores, key);
+  if (!store) return { error: "That store no longer exists." };
+  const record = {
+    name: store.name,
+    postcode: store.postcode || "",
+    grade: store.grade,
+    gradeLabel: store.gradeLabel || store.grade,
+    reason: String(reason || "").trim(),
+    date: dateStr
+  };
+  delete state.callfile.stores[key];
+  if (!state.callfile.removed) state.callfile.removed = {};
+  state.callfile.removed[key] = record;
+  state.callfile.updatedAt = new Date().toISOString();
+  saveState(state, true);
+  return { state: state, record: record };
+}
+
+// Undo for a mistaken removeStore: brings the store straight back (as a fresh store — its visit
+// history went with the delete) and stops future uploads from skipping it.
+function restoreRemovedStore(key) {
+  const state = loadState();
+  const record = state.callfile.removed && state.callfile.removed[key];
+  if (!record) return { error: "That store isn't in the deleted list." };
+  delete state.callfile.removed[key];
+  if (!getLiveStore(state.callfile.stores, key) && window.CALLFILE_GRADES.indexOf(record.grade) !== -1) {
+    state.callfile.stores[key] = {
+      name: record.name,
+      grade: record.grade,
+      postcode: record.postcode,
+      lastVisitDate: null,
+      nextVisitDate: null,
+      visits: [],
+      ppHistory: [],
+      cbEvents: [],
+      secondary: false
+    };
+    if (record.gradeLabel && record.gradeLabel !== record.grade) state.callfile.stores[key].gradeLabel = record.gradeLabel;
+  }
+  state.callfile.updatedAt = new Date().toISOString();
+  saveState(state, true);
+  return { state: state };
 }
 
 // Cash & Carry depot pins — a flat, unkeyed list (unlike callfile.stores, no grade/visits, so no
@@ -750,7 +813,9 @@ function clearCallfile() {
     secondaryFileName: null,
     secondaryUploadedAt: null,
     updatedAt: new Date().toISOString(),
-    stores: {}
+    stores: {},
+    // Deleted-with-a-reason stores stay deleted: they're facts about the shop, not the upload.
+    removed: state.callfile.removed || {}
   };
   saveState(state, true);
   return state;
@@ -778,6 +843,8 @@ window.Storage = {
   addStore: addStore,
   updateStore: updateStore,
   deleteStore: deleteStore,
+  removeStore: removeStore,
+  restoreRemovedStore: restoreRemovedStore,
   addCcLocation: addCcLocation,
   deleteCcLocation: deleteCcLocation,
   logCcVisit: logCcVisit,

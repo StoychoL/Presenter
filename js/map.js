@@ -187,6 +187,7 @@ function popupHtml(store, status, key) {
         rangeBtn +
         cbBtn +
         '<button class="btn small" data-action="log" data-key="' + escAttr(key) + '">Log visit</button>' +
+        '<button class="btn small danger" data-action="delete" data-key="' + escAttr(key) + '">Delete</button>' +
       "</div>" +
     "</div>"
   );
@@ -516,7 +517,17 @@ function plotMarkers(entries, cache) {
         const rangeBtn = evt.target.closest('button[data-action="range"]');
         if (rangeBtn) { openRangeModal(rangeBtn.dataset.key); return; }
         const cbBtn = evt.target.closest('button[data-action="cb"]');
-        if (cbBtn) openCbModal(cbBtn.dataset.key);
+        if (cbBtn) { openCbModal(cbBtn.dataset.key); return; }
+        // Delete with a reason (js/delete-store.js) — straight from the map, for a pin that turns
+        // out to be a closed shop, a house, etc. The popup closes and the pin goes on re-render.
+        const delBtn = evt.target.closest('button[data-action="delete"]');
+        if (delBtn) {
+          window.DeleteStore.open(delBtn.dataset.key, function () {
+            mapState.openPopupKey = null;
+            marker.closePopup();
+            render();
+          });
+        }
       };
     });
 

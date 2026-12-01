@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://www.gstatic.com https://api.postcodes.io https://*.tile.openstreetmap.org; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://www.google.com/images/cleardot.gif; style-src 'self' 'unsafe-inline'; font-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://www.gstatic.com https://api.postcodes.io https://*.tile.openstreetmap.org https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://www.google.com/images/cleardot.gif; style-src 'self' 'unsafe-inline'; font-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <title>Call File — Diageo</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#0b0b0d" />
@@ -26,6 +26,7 @@
           <button type="button" class="callfile-menu-item" id="add-store-btn">Add store</button>
           <button type="button" class="callfile-menu-item" id="add-cc-btn">Add Cash & Carry</button>
           <button type="button" class="callfile-menu-item" id="set-territory-btn">Set Territory</button>
+          <button type="button" class="callfile-menu-item" id="deleted-stores-btn">Deleted stores</button>
           <button type="button" class="callfile-menu-item danger" id="delete-callfile-btn">Delete call file</button>
           <button type="button" class="callfile-menu-item danger" id="reset-all-visits-btn">Reset all visits</button>
         </div>
@@ -121,6 +122,15 @@
     </div>
   </div>
 
+  <div class="modal-backdrop hidden" id="deleted-modal">
+    <div class="modal-card modal-card-narrow">
+      <button class="modal-close" id="deleted-modal-close" aria-label="Close">&times;</button>
+      <h2>Deleted stores</h2>
+      <p class="field-hint">Stores you deleted with a reason. They're skipped when you upload a new call file.</p>
+      <div class="deleted-list" id="deleted-modal-body"></div>
+    </div>
+  </div>
+
   <div class="modal-backdrop hidden" id="range-modal">
     <div class="modal-card modal-card-narrow modal-card-wide">
       <button class="modal-close" id="range-modal-close" aria-label="Close">&times;</button>
@@ -179,6 +189,7 @@
   <script src="js/state-shape.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/cloud-sync.js"></script>
+  <script src="js/delete-store.js"></script>
   <script src="js/callfile.js"></script>
   <script src="js/nav.js" data-page="callfile"></script>
 </body>

@@ -25,6 +25,7 @@ const callfileUi = {
   cbKey: null, cbCounts: null,
   ccModalOpen: false,
   territoryModalOpen: false,
+  deletedModalOpen: false,
   dateModalOpen: false, filterDate: null
 };
 
@@ -99,7 +100,10 @@ function parseWorkbook(workbook) {
     const name = stripPostcodeSuffix(String(raw[nameKey] || "").trim(), postcode);
     const grade = normalizeGrade(raw[gradeKey]);
     if (!name || !grade) { skipped++; return; }
-    rows.push({ name: name, grade: grade, postcode: postcode });
+    // Keep the sheet's own wording ("Bronze BW") for the Team South deletion log; `grade` is the
+    // plain grade every cadence rule uses.
+    const gradeLabel = String(raw[gradeKey] || "").trim().replace(/\s+/g, " ");
+    rows.push({ name: name, grade: grade, postcode: postcode, gradeLabel: gradeLabel !== grade ? gradeLabel : "" });
   });
   return { rows: rows, skipped: skipped, headers: keys, missing: [] };
 }
@@ -581,6 +585,52 @@ function renderTerritoryModal(state) {
   modal.classList.remove("hidden");
 }
 
+// "Deleted stores" (More actions): every store deleted with a reason (Storage.removeStore via
+// js/delete-store.js), newest first, with Restore for a mistaken delete. "Waiting to send" marks a
+// deletion whose Team South sheet row hasn't gone out yet (no signal) — see DeleteStore's outbox.
+function openDeletedModal() {
+  callfileUi.deletedModalOpen = true;
+  render();
+}
+
+function closeDeletedModal() {
+  callfileUi.deletedModalOpen = false;
+  render();
+}
+
+function renderDeletedModal(state) {
+  const modal = document.getElementById("deleted-modal");
+  if (!callfileUi.deletedModalOpen) {
+    modal.classList.add("hidden");
+    return;
+  }
+  const removed = state.callfile.removed || {};
+  const pending = window.DeleteStore ? window.DeleteStore.pendingKeys() : {};
+  const keys = Object.keys(removed).sort(function (a, b) {
+    const da = removed[a].date || "", db = removed[b].date || "";
+    if (da !== db) return da > db ? -1 : 1;
+    return removed[a].name.localeCompare(removed[b].name);
+  });
+  document.getElementById("deleted-modal-body").innerHTML = keys.length
+    ? keys.map(function (key) {
+        const r = removed[key];
+        return (
+          '<div class="deleted-row">' +
+            '<div class="deleted-row-text">' +
+              '<span class="store-name">' + escAttr(r.name) + "</span>" +
+              '<span class="store-meta">' + (r.postcode ? escAttr(r.postcode) + " &middot; " : "") +
+                escAttr(r.reason || "No reason") + " &middot; " + formatDateShort(r.date) +
+                (pending[key] ? ' &middot; <span class="deleted-pending">Waiting to send</span>' : "") +
+              "</span>" +
+            "</div>" +
+            '<button type="button" class="btn small secondary" data-action="restore" data-key="' + escAttr(key) + '">Restore</button>' +
+          "</div>"
+        );
+      }).join("")
+    : '<p class="empty-note">No deleted stores.</p>';
+  modal.classList.remove("hidden");
+}
+
 function ccListHtml(ccLocations) {
   if (!ccLocations.length) return "";
   const rows = ccLocations.map(function (loc) {
@@ -659,6 +709,7 @@ function render() {
   renderCbModal(state);
   renderCcModal(state);
   renderTerritoryModal(state);
+  renderDeletedModal(state);
 }
 
 document.addEventListener("DOMContentLoaded", function () {
@@ -725,6 +776,7 @@ document.addEventListener("DOMContentLoaded", function () {
         const notes = [];
         if (parsed.skipped) notes.push(parsed.skipped + " row(s) skipped (missing name or unrecognized grade)");
         if (result.duplicateCount) notes.push(result.duplicateCount + " duplicate row(s) collapsed to one store each");
+        if (result.removedSkipped) notes.push(result.removedSkipped + " previously deleted store(s) skipped");
         if (notes.length) {
           const storeCount = Storage.liveStoreKeys(result.state.callfile.stores).length;
           alert("Loaded " + storeCount + " stores. " + notes.join("; ") + ".");
@@ -762,6 +814,7 @@ document.addEventListener("DOMContentLoaded", function () {
         if (parsed.skipped) notes.push(parsed.skipped + " row(s) skipped (missing name or unrecognized grade)");
         if (result.duplicateCount) notes.push(result.duplicateCount + " duplicate row(s) collapsed to one store each");
         if (result.skippedPrimaryCollision) notes.push(result.skippedPrimaryCollision + " row(s) skipped (already in your primary call file)");
+        if (result.removedSkipped) notes.push(result.removedSkipped + " previously deleted store(s) skipped");
         const secondaryCount = Storage.liveStoreKeys(result.state.callfile.stores).filter(function (key) {
           return result.state.callfile.stores[key].secondary;
         }).length;
@@ -943,15 +996,28 @@ document.addEventListener("DOMContentLoaded", function () {
     render();
   });
 
+  // Delete with a reason + Team South sheet log (js/delete-store.js), same flow as the Map popup.
+  // The edit modal closes first so the reason picker isn't stacked on top of it.
   document.getElementById("store-delete-btn").addEventListener("click", function () {
     const key = callfileUi.editKey;
     if (!key || key === "__new__") return;
-    const state = Storage.loadState();
-    const store = Storage.getLiveStore(state.callfile.stores, key);
-    const name = store ? store.name : "this store";
-    if (!confirm("Delete " + name + "? This removes its visit history and can't be undone.")) return;
-    Storage.deleteStore(key);
     callfileUi.editKey = null;
+    render();
+    window.DeleteStore.open(key, function () { render(); });
+  });
+
+  document.getElementById("deleted-stores-btn").addEventListener("click", openDeletedModal);
+  document.getElementById("deleted-modal-close").addEventListener("click", closeDeletedModal);
+  document.getElementById("deleted-modal").addEventListener("click", function (e) {
+    if (e.target.id === "deleted-modal") { closeDeletedModal(); return; }
+    const btn = e.target.closest('button[data-action="restore"]');
+    if (!btn) return;
+    const state = Storage.loadState();
+    const record = (state.callfile.removed || {})[btn.dataset.key];
+    if (!record) return;
+    if (!confirm("Restore " + record.name + " to your call file? Its old visit history isn't brought back.")) return;
+    const result = Storage.restoreRemovedStore(btn.dataset.key);
+    if (result.error) alert(result.error);
     render();
   });
 
@@ -1002,6 +1068,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (e.key === "Escape" && callfileUi.cbKey) closeCbModal();
     if (e.key === "Escape" && callfileUi.ccModalOpen) closeCcModal();
     if (e.key === "Escape" && callfileUi.territoryModalOpen) closeTerritoryModal();
+    if (e.key === "Escape" && callfileUi.deletedModalOpen) closeDeletedModal();
     if (e.key === "Escape" && callfileUi.dateModalOpen) closeDateFilterModal();
   });
 });

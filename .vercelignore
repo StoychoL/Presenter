@@ -12,3 +12,6 @@ firestore.indexes.json
 *.xls
 *.xlsx
 .DS_Store
+apps-script
+GSheet*.jpeg
+Team&T.jpeg
