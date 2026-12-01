@@ -39,14 +39,19 @@ function computeSum(state) {
   return sum;
 }
 
+function priceLabelFor(state, id) {
+  const product = window.CATALOG[id];
+  const casePrice = casePriceFor(state, id, "booker");
+  const unit = state.productsSession.units[id] || "case";
+  if (casePrice <= 0) return "Set case price";
+  return formatMoney(unitPriceFor(casePrice, product.caseSize, unit)) + (unit === "bottle" ? " / bottle" : " / case");
+}
+
 function tileHtml(id, state) {
   const product = window.CATALOG[id];
-  const wholesaler = "booker";
-  const casePrice = casePriceFor(state, id, wholesaler);
   const unit = state.productsSession.units[id] || "case";
   const qty = state.productsSession.quantities[id] || 0;
-  const unitPrice = unitPriceFor(casePrice, product.caseSize, unit);
-  const priceLabel = casePrice > 0 ? formatMoney(unitPrice) + (unit === "bottle" ? " / bottle" : " / case") : "Set case price";
+  const priceLabel = priceLabelFor(state, id);
 
   return (
     '<div class="tile" data-id="' + id + '">' +
@@ -96,19 +101,48 @@ function sectionHtml(section, state) {
   );
 }
 
-function render() {
-  const state = Storage.loadState();
-
-  document.getElementById("sections").innerHTML = window.PRODUCTS_LAYOUT.map(function (section) {
-    return sectionHtml(section, state);
-  }).filter(function (html) { return html !== null; }).join("");
-
+function renderSummary(state) {
   const sum = computeSum(state);
   const vat = sum * 0.2;
   const total = sum + vat;
   document.getElementById("sum-value").textContent = formatMoney(sum);
   document.getElementById("vat-value").textContent = formatMoney(vat);
   document.getElementById("total-value").textContent = formatMoney(total);
+}
+
+// Full rebuild: only when the layout itself can change (a price moves a tile into/out of the
+// In stock box, Reset, first load, cloud-sync refresh). The In stock box scrolls on its own, and
+// a rebuilt box starts at its first row, so its scroll position is carried across the rebuild —
+// otherwise a background sync refresh would throw the rep back to the top mid-order.
+function render() {
+  const state = Storage.loadState();
+  const oldBox = document.querySelector("#instock-section .tile-grid");
+  const boxTop = oldBox ? oldBox.scrollTop : 0;
+
+  document.getElementById("sections").innerHTML = window.PRODUCTS_LAYOUT.map(function (section) {
+    return sectionHtml(section, state);
+  }).filter(function (html) { return html !== null; }).join("");
+
+  const newBox = document.querySelector("#instock-section .tile-grid");
+  if (newBox && boxTop) newBox.scrollTop = boxTop;
+  renderSummary(state);
+}
+
+// Quantity / Case-Bottle taps: patch just this tile and the totals in place. Rebuilding the list
+// here (as render() does) used to reset the In stock box to its first row on every tap.
+function updateTile(id) {
+  const state = Storage.loadState();
+  const tile = document.querySelector('#sections .tile[data-id="' + id + '"]');
+  if (!tile) { render(); return; }
+  const unit = state.productsSession.units[id] || "case";
+  const qty = state.productsSession.quantities[id] || 0;
+  tile.querySelector(".qty").textContent = qty;
+  tile.querySelector('button[data-action="dec"]').disabled = qty <= 0;
+  tile.querySelectorAll('button[data-action="unit"]').forEach(function (b) {
+    b.classList.toggle("active", b.dataset.unit === unit);
+  });
+  tile.querySelector(".price-pill").textContent = priceLabelFor(state, id);
+  renderSummary(state);
 }
 
 document.addEventListener("DOMContentLoaded", function () {
@@ -141,15 +175,15 @@ document.addEventListener("DOMContentLoaded", function () {
       }
     } else if (action === "unit") {
       Storage.setUnit(id, btn.dataset.unit);
-      render();
+      updateTile(id);
     } else if (action === "inc") {
       const state = Storage.loadState();
       Storage.setQty(id, (state.productsSession.quantities[id] || 0) + 1);
-      render();
+      updateTile(id);
     } else if (action === "dec") {
       const state = Storage.loadState();
       Storage.setQty(id, Math.max(0, (state.productsSession.quantities[id] || 0) - 1));
-      render();
+      updateTile(id);
     }
   });
 
