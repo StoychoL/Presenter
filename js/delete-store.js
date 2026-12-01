@@ -21,7 +21,7 @@ window.DeleteStore = (function () {
   const SHEET_LOG_URL = "https://script.google.com/macros/s/AKfycby88mYDwEpUTEJkTcokVqjKX7xMpjM1xbGnRa4zI0pWnozEZywVhZQSOMC9SENVI5TipQ/exec";
 
   const OUTBOX_KEY = "diageoDeleteLogOutbox";
-  const REASONS = ["Shop closed", "Shop doesn't exist", "Doesn't sell alcohol", "Residential", "No cycle brief"];
+  const REASONS = ["Shop closed", "Shop doesn't exist", "Doesn't sell alcohol", "Residential", "No cycle brief", "Duplicate"];
 
   const ui = { key: null, step: 1, reason: null, onDone: null };
   let flushing = false;
