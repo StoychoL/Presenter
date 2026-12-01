@@ -22,7 +22,7 @@ When a rep deletes a store with a reason (Map popup / Call File → Edit → Del
 
 - **Sheet:** "Team South Call file adjustments", owned by sstt2121@gmail.com: https://docs.google.com/spreadsheets/d/15INQ5wTo78ScVeh7M3GtAlnx_4uiCJoIqxs3Fvw-zRg/edit. It has a `Team` tab (Territory | SE Name) and one tab per SE named exactly like the SE Name.
 - **Territory codes** (from NewT.jpeg, Dec 2026): S001 Anthony Annis, S002 Daniel Josephs, S003 Sam May, S004 Amarjit Ram, S005 Sayanthan Balendran, S006 Stoycho Lyubenov (Tony), S007 Barbara Chaves de Carvalho, S008 Andrew Vernon, S009 Nkwazi Ndila, S010 Shaun Aldridge, S011 Jason Springham, S012 Toby Stone.
-  - NewT.jpeg listed S008 twice. Nkwazi Ndila = S009 is an assumption, not yet confirmed by Tony.
+  - NewT.jpeg listed S008 twice. Tony confirmed Nkwazi Ndila = S009 (Dec 2026).
   - Reps type their code in the app via Call File → More actions → Set Territory.
   - A territory changing hands = edit the `Team` tab. No code change is needed.
 - **Script:** source of truth is [apps-script/delete-log.gs](apps-script/delete-log.gs).
