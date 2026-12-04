@@ -8,7 +8,8 @@
 // outside them, often with no signal, so each log entry is saved to localStorage first
 // (diageoDeleteLogOutbox — separate from the diageoPresenter blob, like map-geocode's cache) and
 // removed only once the script has confirmed the row. The outbox is retried after every delete,
-// on page load once the rep is signed in, and when the browser comes back online. Each entry has
+// on page load once the rep is signed in, when the browser comes back online, when the app comes
+// back to the foreground, and when the Deleted stores list is opened. Each entry has
 // its own id; the script ignores an id it has already written, so a retry whose first attempt
 // actually landed can't produce a second row. Entries carry the uid that made them and are only
 // ever sent with that same rep's sign-in token.
@@ -55,11 +56,31 @@ window.DeleteStore = (function () {
     saveOutbox(loadOutbox().filter(function (e) { return e.id !== id; }));
   }
 
-  // Store keys whose deletion hasn't reached the sheet yet — Call File's "Deleted stores" list
-  // shows these as "Waiting to send".
+  function updateInOutbox(id, patch) {
+    saveOutbox(loadOutbox().map(function (e) { return e.id === id ? Object.assign({}, e, patch) : e; }));
+  }
+
+  // The territory a log entry is sent with: the rep's territory now, not the one saved with the
+  // entry. Entries made while the territory was wrong (old E-codes, a typo) are then released
+  // as soon as the rep fixes it in Set Territory, instead of being refused forever.
+  function currentTerritory(entry) {
+    const t = window.Storage ? Storage.loadState().repTerritory : null;
+    return t || (entry.payload && entry.payload.territory) || "";
+  }
+
+  // Store key -> label, for every deletion that hasn't reached the sheet yet. Call File's
+  // "Deleted stores" list shows the label next to the store.
   function pendingKeys() {
     const keys = {};
-    loadOutbox().forEach(function (e) { keys[e.storeKey] = true; });
+    loadOutbox().forEach(function (e) {
+      let label = "Waiting to send";
+      if (e.lastError) {
+        label = /territory/i.test(e.lastError)
+          ? "Not sent: your territory (" + (currentTerritory(e) || "none") + ") isn't a Team South code. Fix it in More actions \u2192 Set Territory, e.g. S006"
+          : "Not sent: " + e.lastError;
+      }
+      keys[e.storeKey] = label;
+    });
     return keys;
   }
 
@@ -67,19 +88,22 @@ window.DeleteStore = (function () {
     return window.FirebaseAuth && window.FirebaseAuth.auth ? window.FirebaseAuth.auth.currentUser : null;
   }
 
+  // Resolves null once the sheet has the row (ok/duplicate), or the script's reason when it
+  // answered but refused this entry (e.g. a territory not on the Team tab). Throws when the
+  // script couldn't be reached at all — no signal, an HTTP error — which would hit every entry.
   async function sendOne(entry, token) {
+    const payload = Object.assign({}, entry.payload, { territory: currentTerritory(entry) });
     // text/plain keeps this a "simple" request: Apps Script web apps can't answer a CORS
     // preflight, which a JSON content type would trigger.
     const res = await fetch(SHEET_LOG_URL, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ id: entry.id, token: token, entry: entry.payload })
+      body: JSON.stringify({ id: entry.id, token: token, entry: payload })
     });
     if (!res.ok) throw new Error("Sheet log HTTP " + res.status);
     const data = await res.json();
-    if (!data || (data.status !== "ok" && data.status !== "duplicate")) {
-      throw new Error("Sheet log refused: " + (data && data.error ? data.error : "unknown response"));
-    }
+    if (data && (data.status === "ok" || data.status === "duplicate")) return null;
+    return (data && data.error) || "unknown response";
   }
 
   async function flush() {
@@ -94,9 +118,12 @@ window.DeleteStore = (function () {
     let ok = true;
     try {
       const token = await user.getIdToken();
+      // One refused entry must not hold up the rest (it used to: a single deletion carrying a
+      // territory the sheet didn't know left every later one "Waiting to send" for good).
       for (const entry of mine) {
-        await sendOne(entry, token);
-        dropFromOutbox(entry.id);
+        const refused = await sendOne(entry, token);
+        if (refused) updateInOutbox(entry.id, { lastError: String(refused).slice(0, 200) });
+        else dropFromOutbox(entry.id);
       }
     } catch (e) {
       // Left in the outbox; the next delete, page load or "online" event tries again.
@@ -246,6 +273,11 @@ window.DeleteStore = (function () {
   if (window.FirebaseAuth) watchAuth();
   else window.addEventListener("firebase-ready", watchAuth);
   window.addEventListener("online", flush);
+  // A home-screen app is often resumed rather than reloaded, so also retry when it comes back
+  // to the foreground.
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") flush();
+  });
 
   return { open: open, flush: flush, pendingKeys: pendingKeys, REASONS: REASONS };
 })();

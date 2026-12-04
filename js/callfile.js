@@ -587,10 +587,15 @@ function renderTerritoryModal(state) {
 
 // "Deleted stores" (More actions): every store deleted with a reason (Storage.removeStore via
 // js/delete-store.js), newest first, with Restore for a mistaken delete. "Waiting to send" marks a
-// deletion whose Team South sheet row hasn't gone out yet (no signal) — see DeleteStore's outbox.
+// deletion whose Team South sheet row hasn't gone out yet (no signal); "Not sent: ..." one the
+// sheet refused (e.g. a territory that isn't a Team South code) — see DeleteStore's outbox.
 function openDeletedModal() {
   callfileUi.deletedModalOpen = true;
   render();
+  // Opening the list is a natural "send them now": retry, then refresh the labels.
+  if (window.DeleteStore) {
+    window.DeleteStore.flush().then(function () { if (callfileUi.deletedModalOpen) render(); });
+  }
 }
 
 function closeDeletedModal() {
@@ -620,7 +625,7 @@ function renderDeletedModal(state) {
               '<span class="store-name">' + escAttr(r.name) + "</span>" +
               '<span class="store-meta">' + (r.postcode ? escAttr(r.postcode) + " &middot; " : "") +
                 escAttr(r.reason || "No reason") + " &middot; " + formatDateShort(r.date) +
-                (pending[key] ? ' &middot; <span class="deleted-pending">Waiting to send</span>' : "") +
+                (pending[key] ? ' &middot; <span class="deleted-pending">' + escAttr(pending[key]) + "</span>" : "") +
               "</span>" +
             "</div>" +
             '<button type="button" class="btn small secondary" data-action="restore" data-key="' + escAttr(key) + '">Restore</button>' +

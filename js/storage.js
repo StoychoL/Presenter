@@ -139,13 +139,13 @@ function writeLocal(key, value) {
 
 // priceIds (optional array): the products whose price this mutation changed. Prices are pushed
 // per product, never as the whole list — see setPrice and CloudSync.pushState.
-function saveState(state, callfileChanged, priceIds) {
+function saveState(state, callfileChanged, priceIds, territoryChanged) {
   writeLocal(STORAGE_KEY, JSON.stringify(state));
   // Mirrors the persisted slice up to the signed-in rep's Firestore doc in the background — see
   // js/cloud-sync.js. Every mutation already funnels through this one function, so this is the
   // only place cloud sync needs to hook in; localStorage stays the synchronous source of truth
   // every render() reads from, cloud sync is purely a background mirror on top.
-  if (window.CloudSync) window.CloudSync.pushState(state, callfileChanged, priceIds);
+  if (window.CloudSync) window.CloudSync.pushState(state, callfileChanged, priceIds, territoryChanged);
 }
 
 function hasSavedData() {
@@ -784,7 +784,8 @@ function setRepTerritory(code) {
   const state = loadState();
   // Kept as typed (trimmed, spaces collapsed, max 40 chars) — any format, e.g. "Territory 15".
   state.repTerritory = String(code || "").trim().replace(/\s+/g, " ").slice(0, 40) || null;
-  saveState(state);
+  // The only save that sends repTerritory to the cloud (see CloudSync.pushState).
+  saveState(state, false, null, true);
   return state;
 }
 

@@ -145,14 +145,23 @@ function initCloudSync() {
   // Pushing the whole list on every save let any device holding an old list (a phone that was
   // offline while prices were set on the tablet) wipe every newer price when it next saved
   // anything at all. Catalog ids are plain identifiers, so they're safe as path segments.
-  window.CloudSync.pushState = function (state, callfileChanged, priceIds) {
+  //
+  // repTerritory goes up only when territoryChanged (Storage.setRepTerritory). It used to ride
+  // along on every save, so a second device or browser still holding an old territory (E006)
+  // wrote it back over the one just set (S006) the next time it saved anything — a quantity tap
+  // was enough — and every deletion then failed the Team South sheet's territory check.
+  window.CloudSync.pushState = function (state, callfileChanged, priceIds, territoryChanged) {
     const user = auth.currentUser;
     if (!user) return;
     // cashCarry is pushed unconditionally every save, same tier as targetCounts — unlike
     // callfile's callfileChanged gate, a single flat always-fully-overwritten draft has no
     // multi-writer race worth guarding against, so there's no need for a dirty flag.
-    const payload = { targetCounts: state.targetCounts, cashCarry: state.cashCarry, ccLocations: state.ccLocations, repTerritory: state.repTerritory, repEmail: user.email };
-    const fields = ["targetCounts", "cashCarry", "ccLocations", "repTerritory", "repEmail"];
+    const payload = { targetCounts: state.targetCounts, cashCarry: state.cashCarry, ccLocations: state.ccLocations, repEmail: user.email };
+    const fields = ["targetCounts", "cashCarry", "ccLocations", "repEmail"];
+    if (territoryChanged) {
+      payload.repTerritory = state.repTerritory;
+      fields.push("repTerritory");
+    }
     const ids = (priceIds || []).filter(function (id) { return /^[A-Za-z_][A-Za-z0-9_]*$/.test(id) && state.prices[id]; });
     if (ids.length) {
       payload.prices = {};
